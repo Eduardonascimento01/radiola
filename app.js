@@ -22,7 +22,8 @@
   let transicaoLigada = ler('transicao', true) !== false;
   let vindoDoFim = false;        // a música anterior acabou sozinha (a próxima entra subindo o volume)
   const baixando = new Set();   // ids sendo baixados agora (não baixa a mesma duas vezes)
-  let subidaVolume = 0;          // número do requestAnimationFrame da subida (0 = nenhuma)
+  let subidaVolume = 0;          // número do relógio (setInterval) da subida do volume (0 = nenhuma)
+  let inicioSubida = 0;
   // musicas = a fila na ordem que aparece na tela
   // ordem   = a ordem de tocar (igual à da tela, ou embaralhada no aleatório)
   // pos     = em que lugar da "ordem" estamos
@@ -238,6 +239,9 @@
     } catch { }
   }
 
+  // iPhone (Safari 16.4+): avisa que isto é um player de música, para o som seguir com a tela bloqueada
+  // e não parar quando o botão do silencioso estiver ligado. Dica revisada do DeepSeek (2026-12-17).
+  try { if ('audioSession' in navigator) navigator.audioSession.type = 'playback'; } catch { }
   if ('mediaSession' in navigator) {
     const acao = (nome, fn) => { try { navigator.mediaSession.setActionHandler(nome, fn); } catch { } };
     acao('play', () => tocarOuPausar(true));
@@ -422,6 +426,16 @@
     gravar('repetir', repetir); desenharBotoes();
   };
   $('arquivos').onchange = e => { adicionar(e.target.files); e.target.value = ''; };
+  // Pasta inteira: o navegador entrega todos os arquivos (também das subpastas).
+  // Ordem pelo caminho, para o álbum tocar na ordem das faixas (01, 02, 03...).
+  $('pasta').onchange = e => {
+    const lista = [...e.target.files].sort((a, b) =>
+      (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, 'pt-BR', { numeric: true }));
+    adicionar(lista);
+    e.target.value = '';
+  };
+  // Navegador que não sabe escolher pasta: esconde o botão
+  if (!('webkitdirectory' in $('pasta'))) $('botaoPasta').hidden = true;
 
   // barra da música: enquanto arrasta, só mostra o tempo; ao soltar, pula
   let arrastando = false;
@@ -694,23 +708,30 @@
   // O valor escolhido pela pessoa fica no controle de volume (nunca gravamos o do meio da transição).
   const volumeEscolhido = () => +$('volume').value;
   const podeMexerNoVolume = () => !mudo && !timerDiminuindo && !radio;
-  function pararSubida() { if (subidaVolume) cancelAnimationFrame(subidaVolume); subidaVolume = 0; }
+  function pararSubida() { if (subidaVolume) clearInterval(subidaVolume); subidaVolume = 0; }
   function entrarVolume(suave) {
     pararSubida();
     if (!podeMexerNoVolume()) return;
     const alvo = volumeEscolhido();
     if (!suave || !transicaoLigada) { audio.volume = alvo; return; }
+    // Tela bloqueada ou app em segundo plano: entra direto no volume certo.
+    if (document.hidden) { audio.volume = alvo; return; }
     audio.volume = 0;
-    const inicio = performance.now();
-    const passo = agora => {
-      const f = Math.min(1, Math.max(0, (agora - inicio) / 1500));
-      audio.volume = alvo * f;
-      subidaVolume = f < 1 ? requestAnimationFrame(passo) : 0;
-    };
-    subidaVolume = requestAnimationFrame(passo);
+    inicioSubida = performance.now();
+    subidaVolume = setInterval(passoSubida, 50);
   }
+  // Um passo da subida. Também é chamado pelo 'timeupdate' e ao bloquear a tela,
+  // então a subida sempre termina, mesmo se o celular atrasar o relógio da página.
+  function passoSubida() {
+    if (!subidaVolume) return;
+    const f = document.hidden ? 1 : Math.min(1, Math.max(0, (performance.now() - inicioSubida) / 1500));
+    audio.volume = volumeEscolhido() * f;
+    if (f >= 1) pararSubida();
+  }
+  document.addEventListener('visibilitychange', passoSubida);
   audio.addEventListener('timeupdate', () => {
-    if (!transicaoLigada || !podeMexerNoVolume() || subidaVolume) return;
+    if (subidaVolume) { passoSubida(); return; }
+    if (!transicaoLigada || !podeMexerNoVolume()) return;
     const d = audio.duration;
     if (!isFinite(d) || d <= 20 || repetir === 'uma') return;
     const faltam = d - audio.currentTime;

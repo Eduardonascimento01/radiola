@@ -245,6 +245,16 @@ input[type="range"]::-moz-range-thumb {
 /* ---------- fila ---------- */
 .fila-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .fila-topo h2 { margin: 0; font: 700 1.25rem/1.2 Georgia, serif; }
+.fila-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.fila-botoes [hidden] { display: none; }
+.botao-secundario {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease;
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid var(--ambar); color: inherit;
+  font-weight: 600; cursor: pointer; user-select: none;
+}
+.botao-secundario:active { transform: scale(0.97); }
+@media (hover: hover) { .botao-secundario:hover { background: color-mix(in srgb, var(--ambar) 14%, transparent); } }
 #contagem { color: var(--suave); font: 400 .95rem system-ui, sans-serif; }
 .botao-principal {
   transition: transform 160ms var(--ease-out), filter 150ms ease;

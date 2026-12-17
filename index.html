@@ -101,14 +101,18 @@
         <section class="fila" aria-label="Sua fila">
           <div class="fila-topo">
             <h2>Sua fila <span id="contagem"></span></h2>
-            <label class="botao-principal" for="arquivos">+ Adicionar músicas</label>
+            <div class="fila-botoes">
+              <label class="botao-principal" for="arquivos">+ Adicionar músicas</label>
+              <label class="botao-secundario" for="pasta" id="botaoPasta">Escolher pasta</label>
+            </div>
             <input type="file" id="arquivos" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" multiple hidden>
+            <input type="file" id="pasta" webkitdirectory multiple hidden>
           </div>
           <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
           <ol class="lista" id="lista"></ol>
           <div class="vazio" id="vazio">
             <p><strong>A fila está vazia.</strong></p>
-            <p>Toque em <em>Adicionar músicas</em> e escolha arquivos do seu aparelho (MP3, M4A, OGG, WAV...). No computador, dá também para arrastar os arquivos para cá. Ou escolha <em>Audius</em> no dial para buscar músicas grátis.</p>
+            <p>Toque em <em>Adicionar músicas</em> e escolha arquivos do seu aparelho (MP3, M4A, OGG, WAV...), ou em <em>Escolher pasta</em> para pôr uma pasta inteira de uma vez. No computador, dá também para arrastar os arquivos para cá. Ou escolha <em>Audius</em> no dial para buscar músicas grátis.</p>
             <p class="dica">As músicas ficam guardadas só neste navegador. Nada é enviado para a internet.</p>
           </div>
         </section>
