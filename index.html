@@ -278,6 +278,20 @@
 
   <div class="soltar" id="soltar" hidden><p>Solte as músicas aqui</p></div>
 
+  <!-- Aviso "Instalar a Radiola": começa escondido; o instalar.js mostra quando dá para instalar -->
+  <aside class="aviso-instalar" id="aviso-instalar" aria-label="Instalar a Radiola" hidden>
+    <img src="icone-192.png" alt="" width="48" height="48">
+    <div class="aviso-instalar-texto">
+      <strong>Radiola no seu celular</strong>
+      <span id="aviso-instalar-comum">Instale como app: abre pelo ícone, em tela cheia.</span>
+      <span id="aviso-instalar-iphone" hidden>No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span>
+    </div>
+    <div class="aviso-instalar-botoes">
+      <button type="button" class="botao-principal" id="aviso-instalar-sim" hidden>Instalar</button>
+      <button type="button" class="botao-icone" id="aviso-instalar-nao" aria-label="Agora não">✕</button>
+    </div>
+  </aside>
+
   <script src="extras.js"></script>
   <script src="nucleo.js"></script>
   <script src="banco.js"></script>
@@ -288,5 +302,6 @@
   <script src="importar.js"></script>
   <script src="colecao.js"></script>
   <script src="app.js"></script>
+  <script src="instalar.js"></script>
 </body>
 </html>

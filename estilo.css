@@ -501,3 +501,30 @@ input[type="range"]::-moz-range-thumb {
   #tempoTotal::before { content: " / "; }
   .rodape-player { display: none !important; }
 }
+
+/* ---------- aviso "Instalar a Radiola" ---------- */
+.aviso-instalar {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px;
+  background: var(--cartao); color: var(--texto);
+  border: 1px solid var(--borda); border-radius: 18px; box-shadow: var(--sombra);
+  animation: aviso-instalar-sobe 220ms var(--ease-out);
+}
+.aviso-instalar[hidden], .aviso-instalar [hidden] { display: none; }
+.aviso-instalar img { flex-shrink: 0; border-radius: 12px; }
+.aviso-instalar-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--suave); }
+.aviso-instalar-texto strong { color: var(--texto); font-size: 15px; }
+.aviso-instalar-botoes { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.aviso-instalar .botao-principal { padding: 0 16px; }
+@keyframes aviso-instalar-sobe {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (max-width: 360px) {
+  .aviso-instalar img { display: none; }   /* tela estreita: o texto precisa do espaço */
+  .aviso-instalar .botao-principal { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .aviso-instalar { animation: none; } }
+
