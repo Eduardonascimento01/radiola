@@ -2,8 +2,8 @@
 // para ele abrir mesmo sem internet (as suas músicas já ficam no IndexedDB).
 // Estratégia: tenta a internet primeiro (assim você recebe as atualizações);
 // sem internet, usa a cópia guardada.
-const CACHE = 'radiola-v14';
-const ARQUIVOS = ['./', 'index.html', 'tema.js', 'estilo.css', 'extras.js', 'nucleo.js', 'banco.js', 'audius.js', 'archive.js', 'radio.js', 'vitrine.js', 'importar.js', 'colecao.js', 'app.js', 'instalar.js',
+const CACHE = 'radiola-v16';
+const ARQUIVOS = ['./', 'index.html', 'tema.js', 'estilo.css', 'extras.js', 'nucleo.js', 'banco.js', 'audius.js', 'archive.js', 'radio.js', 'vitrine.js', 'importar.js', 'colecao.js', 'letras.js', 'app.js', 'instalar.js',
   'icone-32.png', 'icone-64.png', 'icone-180.png', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

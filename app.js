@@ -16,6 +16,13 @@
   let timerDiminuindo = false;
   let volumeAntesDoMudo = 1;
   let mudo = false;
+  // etapa 10: letras, velocidade e transição suave
+  let letraLigada = ler('letra', false) === true;
+  let velocidade = [0.75, 1, 1.25, 1.5].includes(ler('velocidade', 1)) ? ler('velocidade', 1) : 1;
+  let transicaoLigada = ler('transicao', true) !== false;
+  let vindoDoFim = false;        // a música anterior acabou sozinha (a próxima entra subindo o volume)
+  const baixando = new Set();   // ids sendo baixados agora (não baixa a mesma duas vezes)
+  let subidaVolume = 0;          // número do requestAnimationFrame da subida (0 = nenhuma)
   // musicas = a fila na ordem que aparece na tela
   // ordem   = a ordem de tocar (igual à da tela, ou embaralhada no aleatório)
   // pos     = em que lugar da "ordem" estamos
@@ -109,7 +116,7 @@
       texto.className = 'faixa-texto';
       const t = document.createElement('strong'); t.textContent = m.titulo;
       const a = document.createElement('span');
-      a.textContent = (m.artista || 'Artista desconhecido') + (m.fonte === 'audius' ? ' · Audius' : m.fonte === 'archive' ? ' · Archive' : '');
+      a.textContent = (m.artista || 'Artista desconhecido') + (m.fonte === 'audius' ? ' · Audius' : m.fonte === 'archive' ? ' · Archive' : '') + (m.blob && (m.fonte === 'audius' || m.fonte === 'archive') ? ' · baixada' : '');
       texto.append(t, a);
       texto.onclick = () => tocarDaTela(i);
 
@@ -255,6 +262,11 @@
     if (m.blob) { urlTocando = URL.createObjectURL(m.blob); audio.src = urlTocando; }
     else if (m.fonte === 'audius') audio.src = Audius.enderecoDoSom(m.trackId);
     else if (m.fonte === 'archive') audio.src = Archive.enderecoDoSom(m);
+    else if (m.fonte === 'url' && /^https:\/\//.test(m.url)) audio.src = m.url;
+    aplicarVelocidade();          // trocar o src volta a velocidade para 1
+    entrarVolume(vindoDoFim);
+    vindoDoFim = false;
+    if (letraLigada) carregarLetra();
     if (comecarEm > 0) audio.addEventListener('loadedmetadata', () => { audio.currentTime = comecarEm; }, { once: true });
     gravar('atual', m.id);
     gravar('tempo', comecarEm);
@@ -292,7 +304,7 @@
       if (ordem.length) carregar(0, false);
       return;
     }
-    if (p === pos && !manual) { audio.currentTime = 0; audio.play().catch(() => { }); return; }
+    if (p === pos && !manual) { audio.currentTime = 0; entrarVolume(true); audio.play().catch(() => { }); return; }
     carregar(p);
   }
 
@@ -419,7 +431,7 @@
 
   const vol = $('volume');
   vol.value = audio.volume; encher(vol);
-  vol.addEventListener('input', () => { mudo = false; audio.volume = +vol.value; encher(vol); gravar('volume', audio.volume); });
+  vol.addEventListener('input', () => { pararSubida(); mudo = false; audio.volume = +vol.value; encher(vol); gravar('volume', audio.volume); });
 
   // tema: automático (segue o aparelho) -> claro -> escuro
   $('tema').onclick = () => {
@@ -572,7 +584,9 @@
       aviso('Timer: fim da música. Player pausado.');
       return;
     }
+    vindoDoFim = true;
     proxima(false);
+    vindoDoFim = false;
   });
   audio.addEventListener('error', () => {
     if (!audio.getAttribute('src')) return;
@@ -584,6 +598,209 @@
     aviso(`Não consegui tocar "${m ? m.titulo : 'esta música'}". Pulei para a próxima.`);
     if (ordem.length > 1) setTimeout(() => proxima(true), 800);
   });
+
+  // ---------- Baixar (Audius e Archive) para ouvir sem internet ----------
+  // A música baixada ganha o arquivo (blob) e é guardada no aparelho, como as MP3 suas.
+  // O "carregar" já toca o blob primeiro, então ela passa a tocar sem internet.
+  const podeBaixar = m => !!m && !m.blob && (m.fonte === 'audius' || m.fonte === 'archive');
+  function desenharBotaoBaixar() {
+    const m = atual(), b = $('botaoBaixar');
+    const internet = !!m && !radio && (m.fonte === 'audius' || m.fonte === 'archive');
+    b.hidden = !internet;
+    if (!internet) return;
+    const feita = !!m.blob, indo = baixando.has(m.id);
+    b.disabled = feita || indo;
+    b.setAttribute('aria-pressed', String(feita));
+    b.querySelector('span').textContent = feita ? 'Baixada' : indo ? 'Baixando...' : 'Baixar';
+    b.setAttribute('aria-label', feita ? 'Música baixada: toca sem internet' : 'Baixar esta música para ouvir sem internet');
+    b.title = b.getAttribute('aria-label');
+  }
+  async function baixarMusica(m) {
+    if (!podeBaixar(m) || baixando.has(m.id)) return false;
+    baixando.add(m.id);
+    desenharBotaoBaixar();
+    try {
+      const url = m.fonte === 'audius' ? Audius.enderecoDoSom(m.trackId) : Archive.enderecoDoSom(m);
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 120000);
+      let r;
+      try { r = await fetch(url, { signal: ctrl.signal }); } finally { clearTimeout(t); }
+      if (!r.ok) throw new Error('resposta ' + r.status);
+      const blob = await r.blob();
+      if (blob.size < 20000) throw new Error('arquivo pequeno demais');
+      B.pedirParaGuardar();         // pede ao navegador para não apagar quando o disco encher
+      m.blob = blob;
+      try { await B.salvar(m); }
+      catch (e) { delete m.blob; throw e; }   // sem espaço no aparelho: volta como estava
+      biblioteca.set(m.id, m);
+      musicas.forEach((x, i) => { if (x.id === m.id && x !== m) musicas[i] = m; });
+      return true;
+    } finally {
+      baixando.delete(m.id);
+      desenharBotaoBaixar();
+      desenharFila();
+    }
+  }
+  $('botaoBaixar').onclick = async () => {
+    const m = atual();
+    if (!podeBaixar(m)) return;
+    aviso(`Baixando "${m.titulo}"...`);
+    try { await baixarMusica(m); aviso(`"${m.titulo}" baixada: agora toca sem internet.`); }
+    catch { aviso(navigator.onLine ? `Não consegui baixar "${m.titulo}" (talvez falte espaço no aparelho).` : 'Sem internet para baixar agora.'); }
+  };
+  $('baixarFila').onclick = async () => {
+    const lista = musicas.filter(podeBaixar);
+    if (!lista.length) { $('avisoAjustes').textContent = 'Nenhuma música do Audius ou do Archive para baixar na fila.'; return; }
+    $('baixarFila').disabled = true;
+    let feitas = 0, falhas = 0;
+    for (const m of lista) {
+      $('avisoAjustes').textContent = `Baixando ${feitas + falhas + 1} de ${lista.length}: ${m.titulo}`;
+      try { await baixarMusica(m); feitas++; } catch { falhas++; }
+    }
+    $('baixarFila').disabled = false;
+    $('avisoAjustes').textContent = `Pronto: ${feitas} baixada(s)` + (falhas ? `, ${falhas} com erro.` : '.') + ' Elas tocam sem internet.';
+    mostrarEspaco();
+  };
+  async function mostrarEspaco() {
+    try {
+      const e = await navigator.storage.estimate();
+      const mb = n => (n / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' MB';
+      $('espacoUsado').textContent = `Espaço usado pelas músicas: ${mb(e.usage || 0)} de ${mb(e.quota || 0)} livres para a Radiola.`;
+    } catch { $('espacoUsado').textContent = ''; }
+  }
+  mostrarEspaco();
+
+  // ---------- Velocidade (0,75x a 1,5x) ----------
+  function aplicarVelocidade() {
+    const v = radio ? 1 : velocidade;
+    audio.playbackRate = v;
+    audio.defaultPlaybackRate = v;
+    audio.preservesPitch = true;          // a voz não fica fina nem grossa
+    const b = $('botaoVelocidade');
+    b.textContent = String(v).replace('.', ',') + 'x';
+    b.setAttribute('aria-label', 'Velocidade: ' + b.textContent + '. Toque para trocar.');
+    b.disabled = !!radio;
+  }
+  $('botaoVelocidade').onclick = () => {
+    const passos = [1, 1.25, 1.5, 0.75];
+    velocidade = passos[(passos.indexOf(velocidade) + 1) % passos.length];
+    gravar('velocidade', velocidade);
+    aplicarVelocidade();
+    aviso('Velocidade ' + $('botaoVelocidade').textContent + '.');
+  };
+
+  // ---------- Transição suave entre músicas ----------
+  // Nos últimos 3 s o volume vai abaixando; a próxima música entra subindo em 1,5 s.
+  // O valor escolhido pela pessoa fica no controle de volume (nunca gravamos o do meio da transição).
+  const volumeEscolhido = () => +$('volume').value;
+  const podeMexerNoVolume = () => !mudo && !timerDiminuindo && !radio;
+  function pararSubida() { if (subidaVolume) cancelAnimationFrame(subidaVolume); subidaVolume = 0; }
+  function entrarVolume(suave) {
+    pararSubida();
+    if (!podeMexerNoVolume()) return;
+    const alvo = volumeEscolhido();
+    if (!suave || !transicaoLigada) { audio.volume = alvo; return; }
+    audio.volume = 0;
+    const inicio = performance.now();
+    const passo = agora => {
+      const f = Math.min(1, Math.max(0, (agora - inicio) / 1500));
+      audio.volume = alvo * f;
+      subidaVolume = f < 1 ? requestAnimationFrame(passo) : 0;
+    };
+    subidaVolume = requestAnimationFrame(passo);
+  }
+  audio.addEventListener('timeupdate', () => {
+    if (!transicaoLigada || !podeMexerNoVolume() || subidaVolume) return;
+    const d = audio.duration;
+    if (!isFinite(d) || d <= 20 || repetir === 'uma') return;
+    const faltam = d - audio.currentTime;
+    if (faltam < 3) audio.volume = volumeEscolhido() * Math.max(0, faltam / 3);
+  });
+  $('transicaoSuave').checked = transicaoLigada;
+  $('transicaoSuave').addEventListener('change', () => {
+    transicaoLigada = $('transicaoSuave').checked;
+    gravar('transicao', transicaoLigada);
+    if (!transicaoLigada) entrarVolume(false);
+  });
+
+  // ---------- Letras (só quando o botão "Letra" está ligado) ----------
+  let letraAtual = null;          // { sincronizada: [...] } ou { simples: '...' }
+  let versoAtual = -1;
+  let pedidoLetra = 0;            // contador: ignora resposta de uma música que já passou
+  let rolandoLetraAte = 0;        // a pessoa rolou a letra com o dedo: não puxa de volta por 4 s
+  const painelLetra = $('painelLetra');
+  function avisoLetra(t) { $('letraAviso').textContent = t || ''; $('letraAviso').hidden = !t; }
+  function mostrarBotaoLetra() {
+    $('botaoLetra').setAttribute('aria-pressed', String(letraLigada));
+    painelLetra.hidden = !letraLigada;
+  }
+  async function carregarLetra() {
+    const meu = ++pedidoLetra;
+    letraAtual = null; versoAtual = -1;
+    $('letraVersos').textContent = '';
+    if (radio) { avisoLetra('Rádio ao vivo não tem letra.'); return; }
+    const m = atual();
+    if (!m) { avisoLetra('Toque uma música para ver a letra.'); return; }
+    avisoLetra('Procurando a letra...');
+    let res;
+    try { res = await Letras.buscar(m.titulo, m.artista, m.duracao || audio.duration || 0); }
+    catch { if (meu === pedidoLetra) avisoLetra(navigator.onLine ? 'A busca de letras não respondeu agora.' : 'Sem internet para buscar a letra.'); return; }
+    if (meu !== pedidoLetra) return;
+    if (!res) { avisoLetra('Não achei a letra desta música.'); return; }
+    letraAtual = res;
+    const caixa = $('letraVersos');
+    if (res.sincronizada) {
+      avisoLetra('');
+      res.sincronizada.forEach((l, i) => {
+        const p = document.createElement('p');
+        p.className = 'verso';
+        p.textContent = l.texto || '♪';
+        p.dataset.i = i;
+        caixa.append(p);
+      });
+      painelLetra.scrollTop = 0;
+      atualizarVerso();
+    } else {
+      avisoLetra('Letra sem sincronia.');
+      const p = document.createElement('p');
+      p.className = 'letra-simples';
+      p.textContent = res.simples;
+      caixa.append(p);
+    }
+  }
+  function atualizarVerso() {
+    if (!letraLigada || !letraAtual || !letraAtual.sincronizada) return;
+    const i = Letras.linhaAtual(letraAtual.sincronizada, audio.currentTime);
+    if (i === versoAtual) return;
+    const versos = $('letraVersos').children;
+    if (versos[versoAtual]) versos[versoAtual].classList.remove('atual');
+    versoAtual = i;
+    if (versos[i]) {
+      versos[i].classList.add('atual');
+      if (Date.now() > rolandoLetraAte) {
+        // rola só dentro do painel (scrollIntoView rolaria a página inteira)
+        const v = versos[i];
+        painelLetra.scrollTo({ top: v.offsetTop - painelLetra.clientHeight / 2 + v.offsetHeight / 2, behavior: 'smooth' });
+      }
+    }
+  }
+  audio.addEventListener('timeupdate', atualizarVerso);
+  audio.addEventListener('seeked', atualizarVerso);
+  ['touchstart', 'wheel'].forEach(ev => painelLetra.addEventListener(ev, () => { rolandoLetraAte = Date.now() + 4000; }, { passive: true }));
+  $('letraVersos').addEventListener('click', e => {
+    const p = e.target.closest('.verso');
+    if (!p || !letraAtual || !letraAtual.sincronizada || radio) return;
+    const l = letraAtual.sincronizada[+p.dataset.i];
+    if (l) { rolandoLetraAte = 0; audio.currentTime = l.t; if (audio.paused) audio.play().catch(() => { }); }
+  });
+  $('botaoLetra').onclick = () => {
+    letraLigada = !letraLigada;
+    gravar('letra', letraLigada);
+    mostrarBotaoLetra();
+    if (letraLigada) carregarLetra(); else { pedidoLetra++; $('letraVersos').textContent = ''; letraAtual = null; }
+  };
+  mostrarBotaoLetra();
+  aplicarVelocidade();
 
   // teclado (no computador): espaço = tocar/pausar; setas = 5 s; Shift+setas = trocar de música
   document.addEventListener('keydown', e => {
@@ -698,19 +915,99 @@
     episode: 'episódio',
     show: 'podcast'
   };
-  const nomesApps = { youtube: 'YouTube', spotify: 'Spotify', deezer: 'Deezer', soundcloud: 'SoundCloud', apple: 'Apple Music' };
+  const nomesApps = { youtube: 'YouTube', spotify: 'Spotify', deezer: 'Deezer', soundcloud: 'SoundCloud', apple: 'Apple Music', mixcloud: 'Mixcloud', bandcamp: 'Bandcamp' };
 
   async function abrirLinkVitrine() {
     const texto = $('linkVitrine').value;
-    const link = Vitrine.lerLink(texto);
+    let link = Vitrine.lerLink(texto);
     if (!link) {
-      if (texto && texto.includes('deezer.page.link')) {
-        avisoVitrine('Copie o link completo da música no Deezer (Compartilhar > Copiar link).');
-      } else {
-        avisoVitrine('Esse link não é de um app que a Radiola conhece (YouTube, Spotify, Deezer, SoundCloud ou Apple Music).');
+      avisoVitrine('Esse link não é de um app que a Radiola conhece (YouTube, Spotify, Deezer, SoundCloud, Apple Music, Mixcloud, Bandcamp, Audius, Archive ou link de MP3).');
+      return;
+    }
+    if (link.curto) {
+      avisoVitrine('Abrindo o link curto...');
+      link = await Vitrine.abrirLinkCurto(link.url);
+      if (!link) {
+        avisoVitrine('Não consegui abrir esse link curto. No app, toque em Compartilhar > Copiar link e cole de novo.');
+        return;
+      }
+    }
+    if (link.especial === 'audius') {
+      avisoVitrine('Buscando música no Audius...');
+      try {
+        const res = await fetch('https://api.audius.co/v1/resolve?url=' + encodeURIComponent(link.url) + '&app_name=radiola');
+        if (!res.ok) throw new Error();
+        const json = await res.json();
+        const data = json && json.data;
+        if (!data) throw new Error();
+        const m = Audius.paraMusica(data);
+        await adicionarDaInternet(m, true);
+        avisoVitrine('Tocando pelo Audius (música inteira).');
+        $('linkVitrine').value = '';
+      } catch {
+        avisoVitrine('Não consegui achar essa música no Audius.');
       }
       return;
     }
+    if (link.especial === 'archive') {
+      avisoVitrine('Carregando item do Internet Archive...');
+      let musicasArchive = [];
+      try {
+        const album = Archive.paraAlbum({ identifier: link.identifier, title: link.identifier });
+        musicasArchive = await Archive.abrirAlbum(album);
+      } catch {}
+      if (!musicasArchive.length) {
+        avisoVitrine('Esse item do Archive não tem música para tocar.');
+        return;
+      }
+      for (const m of musicasArchive) {
+        if (!musicas.some(x => x.id === m.id)) {
+          if (biblioteca.has(m.id)) {
+            const mi = biblioteca.get(m.id);
+            musicas.push(mi);
+            ordem.push(musicas.length - 1);
+          } else {
+            try { await B.salvar(m); } catch {}
+            biblioteca.set(m.id, m);
+            musicas.push(m);
+            ordem.push(musicas.length - 1);
+          }
+        }
+      }
+      guardarFila();
+      desenharFila();
+      desenharColecao();
+      const primeira = musicasArchive[0];
+      const idx = musicas.findIndex(x => x.id === primeira.id);
+      if (idx >= 0) carregar(ordem.indexOf(idx));
+      avisoVitrine('');
+      $('linkVitrine').value = '';
+      return;
+    }
+    if (link.especial === 'arquivo') {
+      const m = {
+        id: 'url-' + link.url,
+        fonte: 'url',
+        url: link.url,
+        titulo: link.nome || 'Música da internet',
+        artista: new URL(link.url).hostname,
+        criado: Date.now()
+      };
+      await adicionarDaInternet(m, true);
+      $('linkVitrine').value = '';
+      avisoVitrine('');
+      return;
+    }
+    if (link.fonte === 'bandcamp') {
+      avisoVitrine('Procurando o player do Bandcamp...');
+      const novoLink = await Vitrine.descobrirBandcamp(link);
+      if (!novoLink || !novoLink.codigo) {
+        avisoVitrine('Não consegui achar o player dessa página do Bandcamp.');
+        return;
+      }
+      link = novoLink;
+    }
+
     avisoVitrine('Abrindo...');
     const info = await Vitrine.buscarInfo(link);
     const item = Vitrine.paraItem(link, info);
@@ -747,6 +1044,55 @@
       iframe.className = 'player-video';
     }
     painel.append(iframe);
+
+    const dica = document.createElement('div');
+    dica.className = 'dica-player';
+
+    let textoDica = '';
+    if (Vitrine.tocaSoPrevia(item)) {
+      const nomeApp = nomesApps[item.fonte] || item.fonte;
+      textoDica = 'Aqui o ' + nomeApp + ' toca só 30 s se você não estiver logado nele.';
+    } else if (item.fonte === 'youtube') {
+      textoDica = 'Alguns clipes não deixam tocar fora do YouTube.';
+    }
+
+    if (textoDica) {
+      const span = document.createElement('span');
+      span.textContent = textoDica;
+      dica.append(span);
+    }
+
+    const nomeAppOriginal = nomesApps[item.fonte] || item.fonte;
+    const aOrig = document.createElement('a');
+    aOrig.className = 'link-dica';
+    aOrig.href = Vitrine.linkOriginal(item);
+    aOrig.target = '_blank';
+    aOrig.rel = 'noopener noreferrer';
+    aOrig.textContent = 'Abrir no ' + nomeAppOriginal;
+    dica.append(aOrig);
+
+    const tituloDeVerdade = item.titulo && !item.titulo.startsWith(nomeAppOriginal + ':') && item.titulo !== 'Outro app';
+    if (tituloDeVerdade) {
+      const btnAudius = document.createElement('button');
+      btnAudius.type = 'button';
+      btnAudius.className = 'link-dica';
+      btnAudius.textContent = 'Procurar inteira no Audius';
+      btnAudius.onclick = () => {
+        const limpo = item.titulo
+          .replace(/\s*\(official[^)]*\)/gi, '')
+          .replace(/\s+(feat\.|ft\.).*$/i, '')
+          .replace(/\s*\[[^\]]+\]/g, '')
+          .replace(/\s*\([^)]*\)/g, '')
+          .replace(/\s*-\s*topic\s*$/i, '')
+          .trim();
+        mostrarEstacao('audius', true);
+        $('buscaAudius').value = limpo;
+        buscarAudius();
+      };
+      dica.append(btnAudius);
+    }
+
+    painel.append(dica);
     desenharVitrine();
   }
 
@@ -1132,6 +1478,9 @@
   function tocarRadio(r) {
     radio = r;
     audio.src = r.url;
+    aplicarVelocidade();
+    entrarVolume(false);
+    if (letraLigada) carregarLetra();
     audio.play().catch(() => {});
     Radio.contarClique(r.uuid);
     desenharTocando();
@@ -1509,6 +1858,7 @@
     const curtida = !!m && curtidas.includes(m.id);
     $('curtir').disabled = !m || !!radio;
     $('porNaPlaylist').disabled = !m || !!radio;
+    desenharBotaoBaixar();
     $('curtir').setAttribute('aria-pressed', String(curtida));
     $('curtir').querySelector('span').textContent = curtida ? 'Curtida' : 'Curtir';
     $('curtir').setAttribute('aria-label', curtida ? 'Descurtir esta música' : 'Curtir esta música');

@@ -434,7 +434,8 @@ input[type="range"]::-moz-range-thumb {
   grid-template-areas:
     "disco info acoes"
     "controles controles tempos"
-    "barra barra barra";
+    "barra barra barra"
+    "letra letra letra";
   align-items: center; gap: 8px 10px;
 }
 .disco {
@@ -485,7 +486,8 @@ input[type="range"]::-moz-range-thumb {
     grid-template-areas:
       "disco info info acoes"
       "controles controles tempos volume"
-      "barra barra barra barra";
+      "barra barra barra barra"
+      "letra letra letra letra";
     align-items: center; gap: 8px 12px;
   }
   .disco { width: 64px; height: 64px; }
@@ -527,4 +529,64 @@ input[type="range"]::-moz-range-thumb {
   .aviso-instalar .botao-principal { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .aviso-instalar { animation: none; } }
+
+/* ---------- dica abaixo do player de "Outros apps" ---------- */
+.dica-player {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 8px; font-size: 14px; color: var(--suave);
+}
+.dica-player > span { flex-basis: 100%; }
+.link-dica {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--borda); border-radius: 999px; background: var(--cartao);
+  color: var(--texto); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  touch-action: manipulation; transition: transform 160ms var(--ease-out);
+}
+.link-dica:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .link-dica:hover { border-color: var(--ambar); }
+}
+
+/* ---------- letra da música ---------- */
+.botao-velocidade { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 52px; justify-content: center; }
+.painel-letra {
+  margin-top: 10px; max-height: min(30vh, 240px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 4px; border-top: 1px solid var(--borda); text-align: center;
+}
+@media (min-width: 860px) { .painel-letra { max-height: 50vh; } }
+.letra-aviso { margin: 8px 0; font-size: 14px; color: var(--suave); }
+.verso {
+  margin: 0; padding: 6px 8px; border-radius: 10px; color: var(--suave); line-height: 1.35; cursor: pointer;
+  transition: color 200ms ease, transform 200ms var(--ease-out);
+}
+.verso.atual { color: var(--ambar); font-weight: 700; transform: scale(1.04); }
+@media (hover: hover) and (pointer: fine) { .verso:hover { color: var(--texto); } }
+@media (prefers-reduced-motion: reduce) { .verso { transition: none; } .verso.atual { transform: none; } }
+.letra-simples { white-space: pre-line; margin: 0; color: var(--texto); line-height: 1.5; text-align: left; padding: 0 8px; }
+
+/* ---------- ajustes (aba Coleção) ---------- */
+.ajustes { margin-top: 18px; }
+.opcao-linha { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.opcao-linha input { width: 20px; height: 20px; accent-color: var(--ambar); }
+
+/* a letra ocupa a linha inteira embaixo do player */
+.painel-letra { grid-area: letra; min-width: 0; position: relative; }   /* relative: a conta da rolagem mede a partir da caixa da letra */
+/* celular estreito: os botões (curtir, playlist, timer, letra, velocidade) ganham uma linha só deles,
+   senão espremem o nome da música */
+@media (max-width: 479px) {
+  .toca {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "disco info info"
+      "acoes acoes acoes"
+      "controles controles tempos"
+      "barra barra barra"
+      "letra letra letra";
+  }
+  .acoes-musica { justify-content: space-between; }
+  .acoes-musica .botao-acao { min-height: 36px; flex: 1 1 0; justify-content: center; max-width: 64px; }
+}
+.ajustes h3 { margin: 16px 0 4px; font-size: 1rem; }
+.explica-ajuste { margin: 4px 0 10px; font-size: 14px; color: var(--suave); }
+.acoes-musica [hidden] { display: none; }
 

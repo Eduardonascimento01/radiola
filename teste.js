@@ -488,4 +488,78 @@ teste('Archive: a mesma música em 2 MP3 aparece uma vez só; busca com sinais n
   assert.ok(url.includes('(samba bossa) AND mediatype:audio'), url);
 });
 
+teste('Vitrine: links novos (live, Mixcloud, Bandcamp, curtos, Audius, Archive, MP3)', () => {
+  assert.deepStrictEqual(V.lerLink('https://www.youtube.com/live/abcdefghijk'), { fonte: 'youtube', tipo: 'video', codigo: 'abcdefghijk', lista: null });
+  assert.deepStrictEqual(V.lerLink('https://www.mixcloud.com/dj-x/show_1/'), { fonte: 'mixcloud', tipo: 'show', codigo: 'dj-x/show_1', lista: null });
+  assert.deepStrictEqual(V.lerLink('https://artista.bandcamp.com/album/meu-disco?from=x'), { fonte: 'bandcamp', tipo: 'album', codigo: null, pagina: 'https://artista.bandcamp.com/album/meu-disco' });
+  assert.strictEqual(V.lerLink('https://artista.bandcamp.com/track/faixa-1').tipo, 'track');
+  assert.deepStrictEqual(V.lerLink('https://spotify.link/AbC123'), { curto: true, url: 'https://spotify.link/AbC123' });
+  assert.strictEqual(V.lerLink('https://link.deezer.com/s/30xyz').curto, true);
+  assert.strictEqual(V.lerLink('https://on.soundcloud.com/abc').curto, true);
+  assert.deepStrictEqual(V.lerLink('https://audius.co/artista/musica-boa'), { especial: 'audius', url: 'https://audius.co/artista/musica-boa' });
+  assert.deepStrictEqual(V.lerLink('https://archive.org/details/samba_1950'), { especial: 'archive', identifier: 'samba_1950' });
+  assert.deepStrictEqual(V.lerLink('https://site.com/musicas/Minha%20Musica.MP3'), { especial: 'arquivo', url: 'https://site.com/musicas/Minha%20Musica.MP3', nome: 'Minha Musica' });
+  assert.strictEqual(V.lerLink('http://site.com/a.mp3'), null);
+  assert.strictEqual(V.lerLink('https://site-estranho.com/pagina'), null);
+  assert.strictEqual(V.lerLink('javascript:alert(1)'), null);
+});
+
+teste('Vitrine: Mixcloud e Bandcamp conferidos e com player certo', () => {
+  assert.ok(V.valido({ id: 'a', fonte: 'mixcloud', tipo: 'show', codigo: 'dj/show' }));
+  assert.ok(!V.valido({ id: 'a', fonte: 'mixcloud', tipo: 'show', codigo: 'dj/show/x' }));
+  assert.ok(V.valido({ id: 'a', fonte: 'bandcamp', tipo: 'album', codigo: '123', pagina: 'https://a.bandcamp.com/album/b' }));
+  assert.ok(!V.valido({ id: 'a', fonte: 'bandcamp', tipo: 'album', codigo: '12a' }));
+  assert.ok(!V.valido({ id: 'a', fonte: 'bandcamp', tipo: 'album', codigo: '123', pagina: 'https://malvado.com/album/b' }));
+  assert.ok(V.enderecoDoPlayer({ fonte: 'mixcloud', tipo: 'show', codigo: 'dj/show' }).endsWith('feed=%2Fdj%2Fshow%2F'));
+  assert.ok(V.enderecoDoPlayer({ fonte: 'bandcamp', tipo: 'track', codigo: '99' }).startsWith('https://bandcamp.com/EmbeddedPlayer/track=99/'));
+});
+
+teste('Vitrine: acha o player do Bandcamp na página', () => {
+  assert.deepStrictEqual(V.lerBandcamp('<meta name="bc-page-properties" content="{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:12345}">'), { tipo: 'album', codigo: '12345' });
+  assert.deepStrictEqual(V.lerBandcamp('<meta property="og:video" content="https://bandcamp.com/EmbeddedPlayer/v=2/track=777/size=large/">'), { tipo: 'track', codigo: '777' });
+  assert.strictEqual(V.lerBandcamp('<html>nada aqui</html>'), null);
+  assert.strictEqual(V.lerBandcamp(null), null);
+});
+
+teste('Vitrine: prévia de 30 s e link original', () => {
+  assert.ok(V.tocaSoPrevia({ fonte: 'spotify' }) && V.tocaSoPrevia({ fonte: 'deezer' }) && V.tocaSoPrevia({ fonte: 'apple' }));
+  assert.ok(!V.tocaSoPrevia({ fonte: 'youtube' }) && !V.tocaSoPrevia({ fonte: 'soundcloud' }));
+  assert.strictEqual(V.linkOriginal({ fonte: 'spotify', tipo: 'track', codigo: '4cOdK2wGLETKBW3PvgPWqT' }), 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT');
+});
+
+const L = require('./letras.js');
+teste('Letras: limpa o título para buscar', () => {
+  assert.strictEqual(L.limparTitulo('Garota de Ipanema (Official Video) [Remaster]'), 'Garota de Ipanema');
+  assert.strictEqual(L.limparTitulo('01 - Tempo Perdido.mp3'), 'Tempo Perdido');
+  assert.strictEqual(L.limparTitulo('Música feat. Fulano - Topic'), 'Música');
+});
+
+teste('Letras: lê o formato com tempo [mm:ss.xx]', () => {
+  const l = L.lerLrc('[ar:Artista]\n[00:10.50] primeiro\n\n[01:02] segundo\n[00:05.1][00:20.123] refrão\nsem marca');
+  assert.deepStrictEqual(l.map(x => x.texto), ['refrão', 'primeiro', 'refrão', 'segundo']);
+  assert.strictEqual(l[0].t, 5.1);
+  assert.strictEqual(l[1].t, 10.5);
+  assert.strictEqual(l[3].t, 62);
+});
+
+teste('Letras: acha o verso que está tocando', () => {
+  const l = [{ t: 5 }, { t: 10 }, { t: 20 }];
+  assert.strictEqual(L.linhaAtual(l, 2), -1);
+  assert.strictEqual(L.linhaAtual(l, 12), 1);
+  assert.strictEqual(L.linhaAtual(l, 99), 2);
+});
+
+teste('Letras: escolhe o melhor resultado', () => {
+  const r = [
+    { duration: 200, plainLyrics: 'só texto', syncedLyrics: null },
+    { duration: 300, syncedLyrics: '[00:01] longe' },
+    { duration: 241, syncedLyrics: '[00:01] perto' },
+    { duration: 240, instrumental: true, syncedLyrics: '[00:01] instrumental' },
+  ];
+  assert.strictEqual(L.escolher(r, 243).syncedLyrics, '[00:01] perto');
+  assert.strictEqual(L.escolher([r[0]], 243).plainLyrics, 'só texto');
+  assert.strictEqual(L.escolher([r[3]], 240), null);
+  assert.strictEqual(L.escolher([], 100), null);
+});
+
 console.log(`\n${ok} testes passaram.`);

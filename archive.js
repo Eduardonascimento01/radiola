@@ -159,6 +159,13 @@
 
   async function abrirAlbum(album) {
     const j = await pedir('https://archive.org/metadata/' + encodeURIComponent(album.identifier));
+    // aberto por um link colado: ainda não sabemos o nome do álbum (só o código); usa o que o Archive informa
+    if (album.titulo === album.identifier && j && j.metadata) {
+      const nome = Array.isArray(j.metadata.title) ? j.metadata.title[0] : j.metadata.title;
+      const quem = Array.isArray(j.metadata.creator) ? j.metadata.creator[0] : j.metadata.creator;
+      if (typeof nome === 'string' && nome.trim()) album = { ...album, titulo: nome.trim().slice(0, 200) };
+      if (!album.artista && typeof quem === 'string') album = { ...album, artista: quem.trim().slice(0, 200) };
+    }
     return musicasDoAlbum(j, album);
   }
 
